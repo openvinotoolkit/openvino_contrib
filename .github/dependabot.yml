@@ -14,7 +14,6 @@ updates:
       - "/modules/openvino_training_kit"
       - "/modules/robotics/BEVFusion"
       - "/modules/robotics/CDPN"
-      - "/modules/robotics/PointPillars"
       - "/modules/token_merging"
     schedule:
       interval: "weekly"
@@ -109,7 +108,6 @@ updates:
     directories:
       - "/modules/nvidia_plugin"
       - "/modules/ollama_openvino"
-      - "/modules/robotics/PointPillars/devops"
     schedule:
       interval: "weekly"
       day: "tuesday"
