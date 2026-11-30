@@ -69,10 +69,21 @@ codes, refresh tokens, model-license tokens, and signed download URLs.
 
 ## Configuration Boundary
 
-The shipped Google adapter is an honest placeholder: credentials and provider
-SDK wiring are absent, so it reports `NotConfigured`. Adding real integration
-requires configuration outside source-controlled secrets, typed error mapping,
-token invalidation tests, Activity recreation tests, and proof that application
-objects do not retain Activity instances. Firebase and the Google Services Gradle
-plugin remain forbidden by the architecture gate unless the design is explicitly
-revisited.
+The app passes a typed client ID/readiness configuration from the optional
+`googleIdentityClientId` Gradle property or `GOOGLE_IDENTITY_CLIENT_ID`
+environment variable. This value must be the Google Cloud **Web application
+OAuth client ID** used as Credential Manager's server client ID. With a ready
+configuration, sign-in launches Credential Manager and requests a Google ID
+token. Until the trusted token-to-`AccountKey` mapping exists, the token is
+discarded and no session is created. Missing or blank values return
+`NotConfigured` without creating the Credential Manager client. The client ID
+is not a secret, and OAuth client secrets must not be added to the app.
+
+Separately, register an Android OAuth client in Google Cloud for each signing
+certificate, using application ID `com.openvino.notes` and its SHA-1
+fingerprint. Run `./gradlew :app:signingReport` to inspect available
+fingerprints; configure release signing before registering the release SHA-1.
+Firebase and the Google Services Gradle plugin remain forbidden by the
+architecture gate. The Drive Activity Result authorization flow and trusted
+Google-account-to-`AccountKey` mapping remain separate follow-up work; Google
+sign-in does not mark the app session as authenticated until that mapping exists.
