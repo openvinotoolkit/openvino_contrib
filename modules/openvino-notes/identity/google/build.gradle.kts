@@ -16,9 +16,13 @@ android {
 dependencies {
     implementation(project(":identity:api"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(testFixtures(project(":identity:api")))
     testImplementation(project(":kernel"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
 }

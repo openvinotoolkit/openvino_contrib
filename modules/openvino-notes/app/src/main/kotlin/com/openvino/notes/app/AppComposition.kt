@@ -12,6 +12,7 @@ import com.openvino.notes.assistant.api.NoteAssistant
 import com.openvino.notes.assistant.core.AssistantCoreComponent
 import com.openvino.notes.identity.api.IdentityService
 import com.openvino.notes.identity.google.GoogleIdentityComponent
+import com.openvino.notes.identity.google.GoogleIdentityConfig
 import com.openvino.notes.identity.google.GoogleIdentityUiController
 import com.openvino.notes.kernel.AppDispatchers
 import com.openvino.notes.kernel.NoOpAppLogger
@@ -32,7 +33,13 @@ class AppComposition(
 ) : AutoCloseable {
     private val appContext = context.applicationContext
     private val dispatchers = AppDispatchers.production()
-    private val identity = GoogleIdentityComponent.create()
+    private val identity =
+        GoogleIdentityComponent.create(
+            GoogleIdentityConfig(
+                clientId = BuildConfig.GOOGLE_IDENTITY_CLIENT_ID,
+                isReady = BuildConfig.GOOGLE_IDENTITY_CONFIGURED,
+            ),
+        )
     private val notesStorage = RoomNotesComponent.create(appContext, dispatchers = dispatchers)
     private val settings = DataStoreSettingsComponent.create(appContext)
     private val notesCore =

@@ -6,6 +6,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val googleIdentityClientId = providers.gradleProperty("googleIdentityClientId")
+    .orElse(providers.environmentVariable("GOOGLE_IDENTITY_CLIENT_ID"))
+    .getOrElse("")
+val escapedGoogleIdentityClientId = googleIdentityClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "com.openvino.notes.app"
     compileSdk { version = release(37) }
@@ -16,8 +23,13 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GOOGLE_IDENTITY_CLIENT_ID", "\"$escapedGoogleIdentityClientId\"")
+        buildConfigField("boolean", "GOOGLE_IDENTITY_CONFIGURED", googleIdentityClientId.isNotBlank().toString())
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
