@@ -22,7 +22,6 @@ androidxJunit = "1.3.0"
 robolectric = "4.16.1"
 credentials = "1.6.0"
 googleId = "1.2.1"
-playServicesAuth = "21.6.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -56,7 +55,6 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleId" }
-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

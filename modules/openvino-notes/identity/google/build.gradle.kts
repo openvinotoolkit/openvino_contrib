@@ -19,7 +19,6 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
-    implementation(libs.play.services.auth)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(testFixtures(project(":identity:api")))
     testImplementation(project(":kernel"))
