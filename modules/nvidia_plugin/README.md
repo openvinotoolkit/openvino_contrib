@@ -42,8 +42,10 @@ sudo apt-get install clang-14
 
    Do not forget to add `<path_to_cuda>/bin/` in **PATH** variable for example `export PATH="<path_to_cuda>/bin:$PATH"`
 
-4. Install **cuDNN 8.9.x** built for CUDA 12 from [How to install cuDNN](https://docs.nvidia.com/deeplearning/cudnn/install-guide/index.html)
-5. Install **cuTENSOR 1.7.0** from [How to install cuTENSOR](https://docs.nvidia.com/cuda/cutensor/getting_started.html#installation-and-compilation)
+4. Install the [cuDNN](https://docs.nvidia.com/deeplearning/cudnn/install-guide/index.html) and [cuTENSOR](https://docs.nvidia.com/cuda/cutensor/getting_started.html#installation-and-compilation) development packages for the selected CUDA version.
+   - Ubuntu 22.04 CI uses CUDA 12.2, cuDNN 8.9.7, and cuTENSOR 1.7.0.
+   - For an Ubuntu 26.04 build, use CUDA 13.4.3, cuDNN 9.27.0, and cuTENSOR 2.8.1. Use the `libcudnn9-dev-cuda-13` and `libcutensor2-dev-cuda-13` package variants.
+5. If CMake cannot find the headers, pass `-DCUDNN_INCLUDE_DIR=/path/to/cudnn/include` and `-DCUTENSOR_INCLUDE_DIR=/path/to/cutensor/include` when you configure the build.
 6. Install **CMake 3.26 or newer** (the same minimum as OpenVINO)
 
 ### Build with cmake
@@ -94,7 +96,7 @@ mkdir build && cd build
   Run the following command:
   ```bash
   cmake -DOpenVINODeveloperPackage_DIR=<path to OpenVINO package build folder> -DCMAKE_BUILD_TYPE=Release ..
-  cmake --build . --target nvidia_gpu -j `nproc`
+    cmake --build . --target openvino_nvidia_gpu_plugin -j `nproc`
   ```
 
 ### Build with _setup.py_

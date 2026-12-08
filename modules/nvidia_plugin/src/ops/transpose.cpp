@@ -4,22 +4,19 @@
 
 #include "transpose.hpp"
 
-#include "kernels/permute_fallback.hpp"
-
 #include <fmt/format.h>
 
-#include <cstdio>
-#include <mutex>
-#include <cstdlib>
-
 #include <algorithm>
+#include <cstdio>
 #include <cuda/tensor.hpp>
 #include <cuda_operation_registry.hpp>
+#include <exception>
+#include <mutex>
 #include <openvino/core/except.hpp>
 #include <openvino/op/constant.hpp>
 
 #include "converters.hpp"
-#include "cuda/constant_factory.hpp"
+#include "kernels/permute_fallback.hpp"
 
 using namespace std::string_literals;
 
@@ -81,7 +78,13 @@ TransposeOp::TransposeOp(const CreationContext& context,
     // capture). std::call_once makes the actual probe run once globally; Execute()
     // then only reads the cached result, so the probe's synchronizing calls can
     // never invalidate a stream capture during the first inference.
-    isCuTensorPermutationFunctional();
+    if (isCuTensorPermutationFunctional() && outputMode_) {
+        using Layout = CUDA::CuTensorPermutation::Layout;
+        permutation_.emplace(context.cuTensorHandle(),
+                             inputElementsType_,
+                             Layout{inputExtents_, inputStrides_, inputMode_},
+                             Layout{outputExtents_, outputStrides_, *outputMode_});
+    }
 }
 
 void TransposeOp::Execute(const InferenceRequestContext& context,
@@ -91,47 +94,27 @@ void TransposeOp::Execute(const InferenceRequestContext& context,
     OPENVINO_ASSERT(inputTensors.size() == 1 || inputTensors.size() == 2, "Node name: ", GetName());
     OPENVINO_ASSERT(outputTensors.size() == 1, "Node name: ", GetName());
 
-    cutensorTensorDescriptor_t inputDesc{}, outputDesc{};
-    const std::vector<int> outputMode = permutation(context, inputTensors);
-    auto& threadContext = context.getThreadContext();
-
-    // cuTENSOR does not check the result of its internal kernel launches: on a
-    // GPU for which the linked cuTENSOR build has no kernel image (e.g.
-    // cuTENSOR 1.x on Ada), cutensorPermutation returns SUCCESS while the
-    // output stays unwritten. Probe actual functionality once per process and
-    // route Transpose through the built-in fallback kernel if it is broken.
-    if (!isCuTensorPermutationFunctional()) {
-        runPermuteFallback(context, inputTensors[0].get(), outputTensors[0].get(), outputMode);
+    const auto& thread_context = context.getThreadContext();
+    const auto& handle = thread_context.cuTensorHandle();
+    const auto stream = thread_context.stream().get();
+    const auto src = inputTensors[0].get();
+    const auto dst = outputTensors[0].get();
+    if (permutation_) {
+        permutation_->execute(handle, src, dst, stream);
         return;
     }
 
-    throwIfError(cutensorInitTensorDescriptor(&threadContext.cuTensorHandle().get(),
-                                 &inputDesc,
-                                 dimsNumber_,
-                                 inputExtents_.data(),
-                                 inputStrides_.data(),
-                                 inputElementsType_,
-                                 CUTENSOR_OP_IDENTITY));
+    const auto output_mode = permutation(context, inputTensors);
+    if (!isCuTensorPermutationFunctional()) {
+        runPermuteFallback(context, src, dst, output_mode);
+        return;
+    }
 
-    throwIfError(cutensorInitTensorDescriptor(&threadContext.cuTensorHandle().get(),
-                                 &outputDesc,
-                                 dimsNumber_,
-                                 outputExtents_.data(),
-                                 outputStrides_.data(),
-                                 inputElementsType_,
-                                 CUTENSOR_OP_IDENTITY));
-
-    throwIfError(cutensorPermutation(&threadContext.cuTensorHandle().get(),
-                                     &CUDA::NumericConst<CUDA::constants::one>(inputElementsType_),
-                                     inputTensors[0].get(),
-                                     &inputDesc,
-                                     inputMode_.data(),
-                                     outputTensors[0].get(),
-                                     &outputDesc,
-                                     outputMode.data(),
-                                     inputElementsType_,
-                                     context.getThreadContext().stream().get()));
-
+    const CUDA::CuTensorPermutation plan{handle,
+                                         inputElementsType_,
+                                         {inputExtents_, inputStrides_, inputMode_},
+                                         {outputExtents_, outputStrides_, output_mode}};
+    plan.execute(handle, src, dst, stream);
 }
 
 bool TransposeOp::isCuTensorPermutationFunctional() {
@@ -139,10 +122,8 @@ bool TransposeOp::isCuTensorPermutationFunctional() {
     static bool functional = false;
     std::call_once(probe_once, [] {
         functional = []() -> bool {
-            // Self-contained probe (own cuTENSOR handle + stream) so it can run at
-            // construction time, outside any CUDA-graph capture: the synchronizing
-            // cudaMalloc/cudaStreamSynchronize/cudaFree below would invalidate a
-            // ThreadLocal-mode capture if this first ran during inference.
+            // Some cuTENSOR builds report success even when the GPU cannot run the kernel.
+            // Check the output on a separate stream before any CUDA graph capture.
             CUDA::CuTensorHandle probe_handle;
             cudaStream_t probe_stream = nullptr;
             if (cudaStreamCreateWithFlags(&probe_stream, cudaStreamNonBlocking) != cudaSuccess) {
@@ -169,27 +150,16 @@ bool TransposeOp::isCuTensorPermutationFunctional() {
                 const int64_t in_strides[2] = {2, 1};
                 const int64_t out_strides[2] = {1, 2};  // output laid out transposed
                 const int modes[2] = {0, 1};
-                cutensorTensorDescriptor_t in_desc{}, out_desc{};
-                if (cutensorInitTensorDescriptor(&probe_handle.get(), &in_desc, 2, extents,
-                                                 in_strides, CUDA_R_32F, CUTENSOR_OP_IDENTITY) !=
-                    CUTENSOR_STATUS_SUCCESS) {
-                    break;
-                }
-                if (cutensorInitTensorDescriptor(&probe_handle.get(), &out_desc, 2, extents,
-                                                 out_strides, CUDA_R_32F, CUTENSOR_OP_IDENTITY) !=
-                    CUTENSOR_STATUS_SUCCESS) {
-                    break;
-                }
-                const float one = 1.0f;
-                if (cutensorPermutation(&probe_handle.get(), &one, src, &in_desc, modes, dst,
-                                        &out_desc, modes, CUDA_R_32F, probe_stream) != CUTENSOR_STATUS_SUCCESS) {
-                    break;
-                }
-                if (cudaMemcpyAsync(host_dst, dst, sizeof(host_dst), cudaMemcpyDeviceToHost, probe_stream) !=
-                    cudaSuccess) {
-                    break;
-                }
-                if (cudaStreamSynchronize(probe_stream) != cudaSuccess) {
+                try {
+                    const CUDA::CuTensorPermutation plan{
+                        probe_handle, CUDA_R_32F, {extents, in_strides, modes}, {extents, out_strides, modes}};
+                    plan.execute(probe_handle, src, dst, probe_stream);
+                    if (cudaMemcpyAsync(host_dst, dst, sizeof(host_dst), cudaMemcpyDeviceToHost, probe_stream) !=
+                            cudaSuccess ||
+                        cudaStreamSynchronize(probe_stream) != cudaSuccess) {
+                        break;
+                    }
+                } catch (const std::exception&) {
                     break;
                 }
                 (void)cudaGetLastError();  // clear any launch error swallowed by cuTENSOR
@@ -268,7 +238,10 @@ void TransposeOp::runPermuteFallback(const InferenceRequestContext& context,
     kernel::permute_fallback(context.getThreadContext().stream().get(), params, elem_size, src, dst);
 }
 
-CudaGraphCompatibility TransposeOp::GetCudaGraphCompatibilityImpl() const { return CudaGraphCompatibility::FULL; }
+CudaGraphCompatibility TransposeOp::GetCudaGraphCompatibilityImpl() const {
+    // A runtime order must be downloaded before the permutation can be planned.
+    return outputMode_ ? CudaGraphCompatibility::FULL : CudaGraphCompatibility::NONE;
+}
 
 std::vector<std::int64_t> TransposeOp::extractInputExtents(const ov::Node& node) {
     std::vector<std::int64_t> result;

@@ -43,11 +43,12 @@ ov_target_link_whole_archive(${TARGET_NAME} ${OBJ_NAME})
 
 target_include_directories(${OBJ_NAME}
                            SYSTEM PUBLIC
+                           "${CUDNN_INCLUDE_DIR}"
+                           "${CUTENSOR_INCLUDE_DIR}"
                            "${CUDAToolkit_INCLUDE_DIRS}"
 )
 target_include_directories(${OBJ_NAME}
                            PUBLIC
-                           "${CUTENSOR_INCLUDE_DIR}"
                            "${CMAKE_CURRENT_SOURCE_DIR}"
                            "${OpenVINONVIDIAGpuPlugin_SOURCE_DIR}/include"
                            PRIVATE $<TARGET_PROPERTY:openvino::conditional_compilation,INTERFACE_INCLUDE_DIRECTORIES>

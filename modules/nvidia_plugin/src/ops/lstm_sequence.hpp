@@ -22,7 +22,7 @@ public:
 
 private:
     static LSTMSequenceOpBase::Config config();
-    void setupLayoutAdapters();
+    void setupLayoutAdapters(const CreationContext& context);
 };
 
 }  // namespace nvidia_gpu

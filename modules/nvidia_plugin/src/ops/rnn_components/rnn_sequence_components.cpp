@@ -4,7 +4,7 @@
 
 #include "rnn_sequence_components.hpp"
 
-#include <cuda/constant_factory.hpp>
+#include <numeric>
 #include <ops/converters.hpp>
 
 namespace ov::nvidia_gpu::RNN::Details {
@@ -31,32 +31,40 @@ inline bool isTypeSupported(cudaDataType_t type) {
     }
 }
 
-TransposeTensorAdapterBase::TransposeTensorAdapterBase(cudaDataType_t element_type,
+TransposeTensorAdapterBase::TransposeTensorAdapterBase(const CUDA::CuTensorHandle& handle,
+                                                       cudaDataType_t element_type,
                                                        size_t element_size,
                                                        const std::vector<int64_t>& src_shape,
                                                        const std::vector<int64_t>& dst_shape,
                                                        const std::vector<int>& mode)
-    : element_type_{element_type},
-      element_size_{element_size},
-      src_shape_{src_shape},
-      dst_shape_{dst_shape},
-      src_mode_(mode.size()),
-      dst_mode_{mode} {
-    std::iota(src_mode_.begin(), src_mode_.end(), 0);
-    const auto num_elements = ov::shape_size(src_shape_);
+    : size_bytes_{ov::shape_size(src_shape) * element_size} {
+    const auto num_elements = ov::shape_size(src_shape);
     OPENVINO_ASSERT(num_elements > 0);
-    OPENVINO_ASSERT(num_elements == ov::shape_size(dst_shape_));
-    OPENVINO_ASSERT(src_shape_.size() == dst_shape_.size());
-    OPENVINO_ASSERT(src_shape_.size() == src_mode_.size());
-    OPENVINO_ASSERT(src_mode_.size() == dst_mode_.size());
-    if (!isTypeSupported(element_type_)) {
+    OPENVINO_ASSERT(num_elements == ov::shape_size(dst_shape));
+    OPENVINO_ASSERT(src_shape.size() == dst_shape.size());
+    OPENVINO_ASSERT(src_shape.size() == mode.size());
+    if (!isTypeSupported(element_type)) {
         throw_ov_exception(
-            fmt::format("TransposeTensorAdapterBase: unsupported argument type: {}", toString(element_type_)));
+            fmt::format("TransposeTensorAdapterBase: unsupported argument type: {}", toString(element_type)));
     }
+
+    const auto row_major_strides = [](const std::vector<int64_t>& shape) {
+        std::vector<int64_t> strides;
+        strides.reserve(shape.size());
+        for (size_t i = 0; i < shape.size(); ++i) strides.push_back(ov::row_major_stride(shape, i));
+        return strides;
+    };
+    std::vector<int> src_mode(mode.size());
+    std::iota(src_mode.begin(), src_mode.end(), 0);
+    const auto src_strides = row_major_strides(src_shape);
+    const auto dst_strides = row_major_strides(dst_shape);
+    using Layout = CUDA::CuTensorPermutation::Layout;
+    permutation_.emplace(
+        handle, element_type, Layout{src_shape, src_strides, src_mode}, Layout{dst_shape, dst_strides, mode});
 }
 
 void TransposeTensorAdapterBase::requestWorkbuffer(std::vector<size_t>& workbuffers_sizes) {
-    workbuffer_.addRequest(workbuffers_sizes, ov::shape_size(src_shape_) * element_size_);
+    workbuffer_.addRequest(workbuffers_sizes, size_bytes_);
 }
 
 void* TransposeTensorAdapterBase::dnnApiPtr(const std::vector<Workbuffers::mutable_buffer>& mutable_buffers) const {
@@ -64,29 +72,8 @@ void* TransposeTensorAdapterBase::dnnApiPtr(const std::vector<Workbuffers::mutab
 }
 
 void TransposeTensorAdapterBase::execute(const InferenceRequestContext& context, const void* src, void* dst) const {
-    cutensorTensorDescriptor_t src_desc{}, dst_desc{};
-    initCuTensorDescriptor(context.getThreadContext().cuTensorHandle(), src_shape_, src_desc);
-    initCuTensorDescriptor(context.getThreadContext().cuTensorHandle(), dst_shape_, dst_desc);
-    throwIfError(::cutensorPermutation(&context.getThreadContext().cuTensorHandle().get(),
-                                       &CUDA::NumericConst<CUDA::constants::one>(element_type_),
-                                       src,
-                                       &src_desc,
-                                       src_mode_.data(),
-                                       dst,
-                                       &dst_desc,
-                                       dst_mode_.data(),
-                                       element_type_,
-                                       context.getThreadContext().stream().get()));
-}
-
-void TransposeTensorAdapterBase::initCuTensorDescriptor(const CUDA::CuTensorHandle& handle,
-                                                        const std::vector<int64_t>& shape,
-                                                        cutensorTensorDescriptor_t& desc) const {
-    std::vector<int64_t> strides;
-    strides.reserve(shape.size());
-    for (size_t i = 0; i < shape.size(); i++) strides.push_back(ov::row_major_stride(shape, i));
-    throwIfError(::cutensorInitTensorDescriptor(
-        &handle.get(), &desc, shape.size(), shape.data(), strides.data(), element_type_, CUTENSOR_OP_IDENTITY));
+    const auto& thread_context = context.getThreadContext();
+    permutation_->execute(thread_context.cuTensorHandle(), src, dst, thread_context.stream().get());
 }
 
 void TransposeInputTensorAdapter::execute(const InferenceRequestContext& context,

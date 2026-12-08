@@ -47,12 +47,12 @@ static inline __device__ unsigned round_index(const InterpolateNearest::NearestM
         case NearestMode::ceil:
             return static_cast<unsigned>(std::ceil(index));
         case NearestMode::round_prefer_ceil:
-            return static_cast<unsigned>(std::round(index));
+            return static_cast<unsigned>(::roundf(index));
         case NearestMode::round_prefer_floor:
             if (index == static_cast<unsigned>(index) + 0.5f)
                 return static_cast<unsigned>(std::floor(index));
             else
-                return static_cast<unsigned>(std::round(index));
+                return static_cast<unsigned>(::roundf(index));
         default:
             assert(false);
             return 0;

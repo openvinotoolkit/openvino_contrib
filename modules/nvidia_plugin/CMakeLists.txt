@@ -55,18 +55,28 @@ set(CMAKE_CUDA_STANDARD_REQUIRED TRUE)
 find_library(CUDNN_PATH
              NAMES cudnn
              ${HAS_REQUIRED}
-             HINTS "$ENV{CUDNN_PATH}" "${CUDA_TOOLKIT_ROOT_DIR}" "${CUDA_PATH}" "$ENV{CUDA_PATH}"
+             HINTS "$ENV{CUDNN_PATH}" "${CUDAToolkit_LIBRARY_DIR}" "${CUDA_TOOLKIT_ROOT_DIR}" "${CUDA_PATH}" "$ENV{CUDA_PATH}"
              PATH_SUFFIXES nvidia/current lib64 lib/x64 lib)
+find_path(CUDNN_INCLUDE_DIR
+          NAMES cudnn.h
+          REQUIRED
+          HINTS "$ENV{CUDNN_PATH}" ${CUDAToolkit_INCLUDE_DIRS} "${CUDA_PATH}" "$ENV{CUDA_PATH}"
+          PATH_SUFFIXES include)
 
 set(CUTENSOR_LIB_DIRS lib/${CUDAToolkit_VERSION_MAJOR} libcutensor/${CUDAToolkit_VERSION_MAJOR})
 
 find_library(CUTENSOR_PATH
     NAMES cutensor
     ${HAS_REQUIRED}
-    HINTS "$ENV{CUTENSOR_PATH}" "${CUDA_TOOLKIT_ROOT_DIR}" "${CUDA_PATH}" "$ENV{CUDA_PATH}"
+    HINTS "$ENV{CUTENSOR_PATH}" "${CUDAToolkit_LIBRARY_DIR}" "${CUDA_TOOLKIT_ROOT_DIR}" "${CUDA_PATH}" "$ENV{CUDA_PATH}"
     PATH_SUFFIXES nvidia/current lib64 lib/x64 lib ${CUTENSOR_LIB_DIRS})
-get_filename_component(CUTENSOR_INCLUDE_DIR "${CUTENSOR_PATH}" DIRECTORY)
-get_filename_component(CUTENSOR_INCLUDE_DIR "${CUTENSOR_INCLUDE_DIR}/../../include" REALPATH)
+get_filename_component(CUTENSOR_LIBRARY_DIR "${CUTENSOR_PATH}" DIRECTORY)
+find_path(CUTENSOR_INCLUDE_DIR
+          NAMES cutensor.h
+          REQUIRED
+          HINTS "$ENV{CUTENSOR_PATH}" "${CUTENSOR_LIBRARY_DIR}/../include" "${CUTENSOR_LIBRARY_DIR}/../../include"
+                ${CUDAToolkit_INCLUDE_DIRS} "${CUDA_PATH}" "$ENV{CUDA_PATH}"
+          PATH_SUFFIXES include/libcutensor/${CUDAToolkit_VERSION_MAJOR} libcutensor/${CUDAToolkit_VERSION_MAJOR} include)
 
 if(WIN32)
     string(REPLACE "-Zi" "-Z7" CMAKE_CUDA_FLAGS_DEBUG "${CMAKE_CUDA_FLAGS_DEBUG}")

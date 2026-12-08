@@ -40,9 +40,9 @@ public:
 private:
     static LSTMSequenceOpBase::Config config(const NodeOp& node);
     void validateBatchMajorArgShapes(const NodeOp& node);
-    void setupBatchMajorLayoutAdapters();
+    void setupBatchMajorLayoutAdapters(const CreationContext& context);
     void validateSequenceMajorArgShapes(const NodeOp& node);
-    void setupSequenceMajorLayoutAdapters();
+    void setupSequenceMajorLayoutAdapters(const CreationContext& context);
 };
 
 }  // namespace nvidia_gpu

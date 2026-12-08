@@ -36,7 +36,7 @@ class GraphExec : public Handle<cudaGraphExec_t> {
 public:
     GraphExec(const Graph& g);
 
-#if defined(CUDA_VERSION) && CUDA_VERSION >= 12020
+#if CUDART_VERSION >= 12020
     cudaGraphExecUpdateResultInfo update(const Graph& g) const;
 #else
     cudaGraphExecUpdateResult update(const Graph& g) const;
@@ -169,6 +169,8 @@ public:
     KernelNode addKernelNode(void* kernel, dim3 gridDim, dim3 blockDim, Args&&... args);
 
 private:
+    void set_capture_dependency(cudaGraphNode_t node) const;
+
     const Stream& stream_;
     cudaGraph_t capturingGraph_;
     cudaStreamCaptureStatus captureStatus_;
@@ -182,7 +184,7 @@ KernelNode CaptureInfo::addKernelNode(void* kernel, dim3 gridDim, dim3 blockDim,
     CUDA::NodeParams params{kernel, gridDim, blockDim};
     params.add_args(std::forward<Args>(args)...);
     throwIfError(cudaGraphAddKernelNode(&newNode, capturingGraph_, deps_, depCount_, &params.get_knp()));
-    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &newNode, 1, 1));
+    set_capture_dependency(newNode);
     return KernelNode{newNode, std::move(params)};
 }
 

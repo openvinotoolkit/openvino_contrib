@@ -4,7 +4,6 @@
 
 #include <cuda_runtime.h>
 #include <cudnn.h>
-#include <cudnn_ops_infer.h>
 #include <gtest/gtest.h>
 
 #include <cuda_dynamic_operation.hpp>

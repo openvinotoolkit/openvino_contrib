@@ -74,6 +74,7 @@ private:
     std::vector<std::int64_t> outputStrides_;
     std::vector<int> inputMode_;
     std::optional<std::vector<int>> outputMode_;
+    std::optional<CUDA::CuTensorPermutation> permutation_;
     ExtentsMap extents_;
     cudaDataType_t inputElementsType_;
     ov::element::Type_t permutationElementsType_;

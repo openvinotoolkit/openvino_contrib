@@ -33,6 +33,7 @@ set(OV_NVIDIA_FUNC_TEST_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/detection_output.cpp
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/group_convolution.cpp
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/logical_test.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/lstm_sequence.cpp
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/ov_average_finder.hpp
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/ov_benchmark.hpp
     ${CMAKE_CURRENT_LIST_DIR}/shared_tests_instances/single_layer_tests/ov_finite_comparer.cpp

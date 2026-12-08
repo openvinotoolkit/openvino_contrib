@@ -6,6 +6,10 @@
 
 #include <cutensor.h>
 
+#include <cstdint>
+#include <memory>
+#include <span>
+
 #include "runtime.hpp"
 
 inline void throwIfError(
@@ -29,6 +33,24 @@ public:
 #else
     CuTensorHandle() : Handle(cutensorInit, nullptr) {}
 #endif
+};
+
+class CuTensorPermutation {
+public:
+    struct Layout {
+        std::span<const std::int64_t> extents;
+        std::span<const std::int64_t> strides;
+        std::span<const std::int32_t> modes;
+    };
+
+    CuTensorPermutation(const CuTensorHandle& handle, cudaDataType_t type, Layout src, Layout dst);
+    ~CuTensorPermutation();
+
+    void execute(const CuTensorHandle& request_handle, const void* src, void* dst, cudaStream_t stream) const;
+
+private:
+    class Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace CUDA
