@@ -24,6 +24,11 @@ static __global__ void gather_elements_kernel(const GatherElementsParams params,
     if (axis_coord < 0) {
         axis_coord += params.data_axis_dim;
     }
+    // An out-of-range index yields zero (as Gather does) instead of reading past the data buffer.
+    if (axis_coord < 0 || axis_coord >= params.data_axis_dim) {
+        output[idx] = T{0};
+        return;
+    }
     size_t rem = idx;
     size_t data_offset = 0;
     for (int k = 0; k < params.rank; ++k) {

@@ -32,6 +32,12 @@ static __global__ void gather_nd_kernel(const GatherNDParams params,
         if (coord < 0) {
             coord += params.indexed_dim[l];
         }
+        // An out-of-range index yields zero (as Gather does) instead of reading outside the
+        // data buffer or another batch's data.
+        if (coord < 0 || coord >= params.indexed_dim[l]) {
+            output[out_idx] = T{0};
+            return;
+        }
         data_offset += static_cast<size_t>(coord) * params.indexed_stride[l];
     }
     output[out_idx] = data[data_offset];

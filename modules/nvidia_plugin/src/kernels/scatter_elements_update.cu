@@ -43,6 +43,11 @@ static __global__ void scatter_elements_update_kernel(const ScatterElementsUpdat
         if (target < 0) {
             target += params.data_axis_dim;
         }
+        // Skip out-of-range indices rather than writing past the output buffer
+        // (as ScatterUpdate does): a malformed index must not corrupt device memory.
+        if (target < 0 || target >= params.data_axis_dim) {
+            continue;
+        }
         output[data_base + static_cast<size_t>(target) * data_axis_stride] = updates[updates_offset];
     }
 }
