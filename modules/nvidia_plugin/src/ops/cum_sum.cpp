@@ -29,6 +29,7 @@ CumSumOp::CumSumOp(const CreationContext& context,
     const ov::element::Type_t data_type = node.get_input_element_type(0);
     switch (data_type) {
         case ov::element::Type_t::dynamic:
+        case ov::element::Type_t::boolean:
         case ov::element::Type_t::u1:
             throw_ov_exception(fmt::format("Element type = {} is not supported by CumSum operation!", data_type));
     }
@@ -52,10 +53,9 @@ CumSumOp::CumSumOp(const CreationContext& context,
     const size_t inner_size =
         std::accumulate(data_shape.begin() + axis + 1, data_shape.end(), size_t{1}, std::multiplies<size_t>());
 
-    const size_t num_rows = outer_size * inner_size;
-    const size_t max_block_size = context.device().props().maxThreadsPerBlock;
-    const size_t num_threads = num_rows == 0 ? 1 : std::min(num_rows, max_block_size);
-    const size_t num_blocks = num_rows == 0 ? 1 : (num_rows + num_threads - 1) / num_threads;
+    const auto& props = context.device().props();
+    const size_t max_resident_threads =
+        static_cast<size_t>(props.multiProcessorCount) * static_cast<size_t>(props.maxThreadsPerMultiProcessor);
 
     kernel_ = kernel::CumSum{convertDataType<ov::nvidia_gpu::kernel::Type_t>(data_type),
                              outer_size,
@@ -63,8 +63,8 @@ CumSumOp::CumSumOp(const CreationContext& context,
                              inner_size,
                              cum_sum->is_exclusive(),
                              cum_sum->is_reverse(),
-                             num_blocks,
-                             num_threads};
+                             static_cast<size_t>(props.maxThreadsPerBlock),
+                             max_resident_threads};
 }
 
 void CumSumOp::Execute(const InferenceRequestContext& context,
