@@ -4,6 +4,14 @@
 package com.openvino.notes.identity.google
 
 import android.app.Activity
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.openvino.notes.identity.api.AuthenticationState
 import com.openvino.notes.identity.api.DriveAuthorizationState
 import com.openvino.notes.identity.api.IdentityOutcome
@@ -53,16 +61,73 @@ interface GoogleIdentityLauncher {
     suspend fun authorizeDrive(): GoogleDriveAuthorizationResult
 }
 
-private class UnconfiguredGoogleIdentityLauncher : GoogleIdentityLauncher {
+data class GoogleIdentityConfig(
+    val clientId: String?,
+    val isReady: Boolean,
+) {
+    internal val sdkClientId: String?
+        get() = if (isReady) clientId?.trim()?.takeIf(String::isNotEmpty) else null
+}
+
+private class UnconfiguredGoogleIdentityLauncher(
+    private val signInReason: String = "Google Identity client is not configured",
+    private val driveAuthorizationReason: String = "Drive OAuth scope is not configured",
+) : GoogleIdentityLauncher {
     override suspend fun launchSignIn() =
         GoogleSignInResult.NotConfigured(
-            "Google Identity client is not configured",
+            signInReason,
         )
 
     override suspend fun authorizeDrive() =
         GoogleDriveAuthorizationResult.NotConfigured(
-            "Drive OAuth scope is not configured",
+            driveAuthorizationReason,
         )
+}
+
+private class CredentialManagerGoogleIdentityLauncher(
+    private val activity: Activity,
+    private val clientId: String,
+) : GoogleIdentityLauncher {
+    private val credentialManager by lazy { CredentialManager.create(activity) }
+
+    override suspend fun launchSignIn(): GoogleSignInResult {
+        val googleIdOption =
+            GetGoogleIdOption
+                .Builder()
+                .setServerClientId(clientId)
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(false)
+                .build()
+        val request =
+            GetCredentialRequest
+                .Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
+        val credential =
+            try {
+                credentialManager.getCredential(activity, request).credential
+            } catch (_: GetCredentialCancellationException) {
+                return GoogleSignInResult.Cancelled
+            } catch (_: GetCredentialException) {
+                return GoogleSignInResult.Failed("google.credential_request_failed")
+            }
+
+        if (credential !is CustomCredential ||
+            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            return GoogleSignInResult.Failed("google.unexpected_credential_type")
+        }
+
+        return try {
+            GoogleIdTokenCredential.createFrom(credential.data)
+            GoogleSignInResult.Failed("google.account_resolution_not_connected")
+        } catch (_: GoogleIdTokenParsingException) {
+            GoogleSignInResult.Failed("google.invalid_credential")
+        }
+    }
+
+    override suspend fun authorizeDrive() = GoogleDriveAuthorizationResult.NotConfigured("Drive Activity Result flow is not connected")
 }
 
 internal data class OperationContext(
@@ -202,29 +267,32 @@ class GoogleIdentityUiController internal constructor(
 
 class GoogleIdentityComponent private constructor(
     private val service: GoogleIdentityService,
+    private val config: GoogleIdentityConfig,
 ) {
     val identityService: IdentityService = service
     val accessTokenProvider: AccessTokenProvider = service
 
     /** Creates Activity-owned Google API state without retaining the Activity in this component. */
     fun createActivityController(activity: Activity): GoogleIdentityUiController =
-        GoogleIdentityUiController(service, createLauncher(activity))
+        GoogleIdentityUiController(service, createLauncher(activity, config))
 
     internal fun createActivityController(launcher: GoogleIdentityLauncher): GoogleIdentityUiController =
         GoogleIdentityUiController(service, launcher)
 
     companion object {
-        fun create(): GoogleIdentityComponent {
+        fun create(config: GoogleIdentityConfig = GoogleIdentityConfig(clientId = null, isReady = false)): GoogleIdentityComponent {
             val service = GoogleIdentityService()
             // Session persistence is not connected yet; keep the startup transition explicit.
             service.completeInitialization(null)
-            return GoogleIdentityComponent(service)
+            return GoogleIdentityComponent(service, config)
         }
 
-        private fun createLauncher(activity: Activity): GoogleIdentityLauncher {
-            // Credential Manager and AuthorizationClient construction belongs here once configured.
-            activity.applicationContext
-            return UnconfiguredGoogleIdentityLauncher()
+        private fun createLauncher(
+            activity: Activity,
+            config: GoogleIdentityConfig,
+        ): GoogleIdentityLauncher {
+            val clientId = config.sdkClientId ?: return UnconfiguredGoogleIdentityLauncher()
+            return CredentialManagerGoogleIdentityLauncher(activity, clientId)
         }
     }
 }
