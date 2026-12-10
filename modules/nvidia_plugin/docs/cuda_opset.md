@@ -210,14 +210,20 @@ The semantics match corresponding nGraph operation classes declared in `namespac
 * `'Pad'`
     * `constant` value of `pad_mode` is supported only.
 * `'CumSum'`
-    * `axis` input must be a constant.
+    * `axis` input must be a constant;
+    * `boolean` data is not supported;
+    * for long axes, integer, `f32` and `f64` data are summed with a parallel scan: integer results are exact,
+      `f32`/`f64` results may differ from the sequential reference in the last bits.
 * `'GatherElements'`
-    * supported rank of `data` and `indices` is up to 8.
+    * supported rank of `data` and `indices` is up to 8;
+    * an index outside `[-data[axis], data[axis] - 1]` produces 0 instead of an exception.
 * `'GatherND'`
-    * supported length of an index tuple (last dimension of `indices`) is up to 8.
+    * supported length of an index tuple (last dimension of `indices`) is up to 8;
+    * an index tuple with a component outside the range of its dimension produces a slice of zeros.
 * `'ScatterElementsUpdate'`
     * `axis` input must be a constant;
     * supported rank of `data` is up to 8;
-    * for opset12, only `reduction` = `none` is supported.
+    * for opset12, only `reduction` = `none` is supported;
+    * an index outside `[-data[axis], data[axis] - 1]` is skipped instead of raising an exception.
 * `'Tile'`
     * supported output rank is up to 8.
