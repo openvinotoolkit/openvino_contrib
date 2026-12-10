@@ -40,6 +40,7 @@ TEST_F(InsertKernelTest, InsertKernel) {
         defaultStream.upload(src, slice_arr, sizeof(int32_t) * slice_arr_size);
 
         auto dst = defaultStream.malloc(sizeof(int32_t) * join_arr_size);
+        defaultStream.memset(dst, 0, sizeof(int32_t) * join_arr_size);  // the kernel writes only the inserted slice
         auto immutableWorkbuffer = defaultStream.malloc(insert.getImmutableWorkbufferSize());
         insert.setImmutableWorkbuffer(immutableWorkbuffer.get());
 
@@ -79,6 +80,7 @@ TEST_F(InsertKernelTest, InsertKernel2) {
         defaultStream.upload(src, slice_arr, sizeof(float) * slice_arr_size);
 
         auto dst = defaultStream.malloc(sizeof(float) * join_arr_size);
+        defaultStream.memset(dst, 0, sizeof(float) * join_arr_size);  // the kernel writes only the inserted slice
         defaultStream.memset(dst, 0, sizeof(float) * join_arr_size);
 
         auto immutableWorkbuffer = defaultStream.malloc(insert.getImmutableWorkbufferSize());
