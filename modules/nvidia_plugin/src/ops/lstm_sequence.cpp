@@ -63,7 +63,7 @@ LSTMSequenceOp::LSTMSequenceOp(const CreationContext& context,
     OPENVINO_ASSERT(cy_shape[1] == num_directions, "Node name: ", GetName());
     OPENVINO_ASSERT(cy_shape[2] == hidden_size, "Node name: ", GetName());
 
-    setupLayoutAdapters();
+    setupLayoutAdapters(context);
     calcAdapterWorkbuffers();
 }
 
@@ -73,7 +73,7 @@ LSTMSequenceOpBase::Config LSTMSequenceOp::config() {
     return config;
 }
 
-void LSTMSequenceOp::setupLayoutAdapters() {
+void LSTMSequenceOp::setupLayoutAdapters(const CreationContext& context) {
     using InputAdapter = RNN::Details::TransposeInputTensorAdapter;
     using OutputAdapter = RNN::Details::TransposeOutputTensorAdapter;
 
@@ -88,12 +88,14 @@ void LSTMSequenceOp::setupLayoutAdapters() {
     const std::vector<int64_t> state_shape_cudnn = {num_directions, batch_size, hidden_size};
     const bool transposeStateInputs = (batch_size > 1) && (num_directions > 1);
     if (transposeStateInputs) {
-        hx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        hx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_openvino,
                                                     state_shape_cudnn,
                                                     std::vector<int>{1, 0, 2});
-        cx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        cx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_openvino,
                                                     state_shape_cudnn,
@@ -104,12 +106,14 @@ void LSTMSequenceOp::setupLayoutAdapters() {
     // with OpenVINO.
     const bool transposeStateOutputs = (batch_size > 1) && (num_directions > 1);
     if (transposeStateOutputs) {
-        hy_adapter = std::make_unique<OutputAdapter>(params_.element_type_cuda_,
+        hy_adapter = std::make_unique<OutputAdapter>(context.cuTensorHandle(),
+                                                     params_.element_type_cuda_,
                                                      params_.element_size_,
                                                      state_shape_cudnn,
                                                      state_shape_openvino,
                                                      std::vector<int>{1, 0, 2});
-        cy_adapter = std::make_unique<OutputAdapter>(params_.element_type_cuda_,
+        cy_adapter = std::make_unique<OutputAdapter>(context.cuTensorHandle(),
+                                                     params_.element_type_cuda_,
                                                      params_.element_size_,
                                                      state_shape_cudnn,
                                                      state_shape_openvino,
@@ -122,7 +126,8 @@ void LSTMSequenceOp::setupLayoutAdapters() {
     const std::vector<int64_t> y_shape_cudnn = {batch_size, max_seq_length, num_directions, hidden_size};
     const bool transposeY = (num_directions > 1) && (max_seq_length > 1);
     if (transposeY) {
-        y_adapter = std::make_unique<OutputAdapter>(params_.element_type_cuda_,
+        y_adapter = std::make_unique<OutputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     y_shape_cudnn,
                                                     y_shape_openvino,

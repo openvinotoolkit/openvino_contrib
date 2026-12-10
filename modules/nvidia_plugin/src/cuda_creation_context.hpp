@@ -16,6 +16,7 @@ namespace nvidia_gpu {
 class CreationContext {
     CUDA::Device device_;
     CUDA::DnnHandle dnn_handle_;
+    CUDA::CuTensorHandle cu_tensor_handle_;
     bool op_bench_option_;
 
 public:
@@ -23,6 +24,7 @@ public:
         : device_{d.setCurrent()}, op_bench_option_{opBenchOption} {}
     CUDA::Device device() const { return device_; }
     const CUDA::DnnHandle& dnnHandle() const { return dnn_handle_; }
+    const CUDA::CuTensorHandle& cuTensorHandle() const { return cu_tensor_handle_; }
     bool opBenchOption() const noexcept { return op_bench_option_; }
 };
 

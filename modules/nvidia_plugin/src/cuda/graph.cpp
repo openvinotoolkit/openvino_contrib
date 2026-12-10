@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-#include <cuda.h>
 #include "graph.hpp"
 #include "openvino/core/except.hpp"
 #include <fmt/format.h>
@@ -53,7 +52,7 @@ catch (std::exception& e) {
 }
 #endif
 
-#if defined(CUDA_VERSION) && CUDA_VERSION >= 12020
+#if CUDART_VERSION >= 12020
 cudaGraphExecUpdateResultInfo GraphExec::update(const Graph& g) const {
     cudaGraphExecUpdateResultInfo res;
     throwIfError(cudaGraphExecUpdate(get(), g.get(), &res));
@@ -101,15 +100,29 @@ const Graph& GraphCapture::getGraph() {
 }
 
 CaptureInfo::CaptureInfo(const Stream& capturedStream) : stream_{capturedStream} {
-    throwIfError(cudaStreamGetCaptureInfo_v2(capturedStream.get(), &captureStatus_, nullptr,
-            &capturingGraph_, &deps_, &depCount_));
+#if CUDART_VERSION >= 13000
+    throwIfError(cudaStreamGetCaptureInfo(
+        capturedStream.get(), &captureStatus_, nullptr, &capturingGraph_, &deps_, nullptr, &depCount_));
+#else
+    throwIfError(cudaStreamGetCaptureInfo_v2(
+        capturedStream.get(), &captureStatus_, nullptr, &capturingGraph_, &deps_, &depCount_));
+#endif
+}
+
+void CaptureInfo::set_capture_dependency(cudaGraphNode_t node) const {
+#if CUDART_VERSION >= 13000
+    throwIfError(
+        cudaStreamUpdateCaptureDependencies(stream_.get(), &node, nullptr, 1, cudaStreamSetCaptureDependencies));
+#else
+    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &node, 1, cudaStreamSetCaptureDependencies));
+#endif
 }
 
 UploadNode CaptureInfo::addUploadNode(DevicePointer<void*> dst, const void* src, std::size_t size) {
     cudaGraphNode_t newNode;
     throwIfError(cudaGraphAddMemcpyNode1D(&newNode, capturingGraph_, deps_, depCount_,
             dst.get(), src, size, cudaMemcpyHostToDevice));
-    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &newNode, 1, 1));
+    set_capture_dependency(newNode);
     return UploadNode{newNode, dst, src, size};
 }
 
@@ -118,7 +131,7 @@ DownloadNode CaptureInfo::addDownloadNode(void* dst, DevicePointer<const void*> 
     cudaGraphNode_t newNode;
     throwIfError(cudaGraphAddMemcpyNode1D(&newNode, capturingGraph_, deps_, depCount_,
             dst, src.get(), size, cudaMemcpyDeviceToHost));
-    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &newNode, 1, 1));
+    set_capture_dependency(newNode);
     return DownloadNode{newNode, dst, src, size};
 }
 
@@ -128,7 +141,7 @@ TransferNode CaptureInfo::addTransferNode(CUDA::DevicePointer<void*> dst,
     cudaGraphNode_t newNode;
     throwIfError(cudaGraphAddMemcpyNode1D(
         &newNode, capturingGraph_, deps_, depCount_, dst.get(), src.get(), size, cudaMemcpyDeviceToDevice));
-    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &newNode, 1, 1));
+    set_capture_dependency(newNode);
     return TransferNode{newNode, dst, src, size};
 }
 

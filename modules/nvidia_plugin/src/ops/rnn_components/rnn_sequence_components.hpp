@@ -7,6 +7,7 @@
 #include <cuda_operation_base.hpp>
 #include <gsl/span>
 #include <ops/components/workbuffer_desc.hpp>
+#include <optional>
 
 namespace ov::nvidia_gpu::RNN::Details {
 
@@ -20,13 +21,11 @@ bool isRNNSequenceCudaGraphCompatible(const CUDA::Device& device);
 
 /**
  * Base class for `TransposeInputTensorAdapter` and `TransposeOutputTensorAdapter`
- *
- * TODO: Consider to refactor using `TransposeOp` using aggregation or by creating
- *       reusable class that will be used in both places.
  */
 class TransposeTensorAdapterBase {
 public:
-    TransposeTensorAdapterBase(cudaDataType_t element_tpe,
+    TransposeTensorAdapterBase(const CUDA::CuTensorHandle& handle,
+                               cudaDataType_t element_type,
                                size_t element_size,
                                const std::vector<int64_t>& src_shape,
                                const std::vector<int64_t>& dst_shape,
@@ -42,16 +41,8 @@ protected:
     WorkbufferDesc workbuffer_;
 
 private:
-    void initCuTensorDescriptor(const CUDA::CuTensorHandle& handle,
-                                const std::vector<int64_t>& shape,
-                                cutensorTensorDescriptor_t& desc) const;
-
-    cudaDataType_t element_type_;
-    size_t element_size_;
-    std::vector<int64_t> src_shape_;
-    std::vector<int64_t> dst_shape_;
-    std::vector<int> src_mode_;
-    std::vector<int> dst_mode_;
+    size_t size_bytes_;
+    std::optional<CUDA::CuTensorPermutation> permutation_;
 };
 
 class TransposeInputTensorAdapter : public TransposeTensorAdapterBase {

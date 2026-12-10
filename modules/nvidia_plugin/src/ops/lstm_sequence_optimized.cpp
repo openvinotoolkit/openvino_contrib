@@ -28,7 +28,7 @@ LSTMSequenceOptimizedOp::LSTMSequenceOptimizedOp(const CreationContext& context,
                     cell/hidden out - [num_directions, batch_size, hidden_size]
             */
             validateBatchMajorArgShapes(node);
-            setupBatchMajorLayoutAdapters();
+            setupBatchMajorLayoutAdapters(context);
             break;
         case NodeOp::SequenceMajor:
             /*
@@ -39,7 +39,7 @@ LSTMSequenceOptimizedOp::LSTMSequenceOptimizedOp(const CreationContext& context,
                     cell/hidden out - [num_directions, batch_size, hidden_size]
             */
             validateSequenceMajorArgShapes(node);
-            setupSequenceMajorLayoutAdapters();
+            setupSequenceMajorLayoutAdapters(context);
             break;
         default:
             OPENVINO_ASSERT(false, "Node name: ", GetName());
@@ -109,7 +109,7 @@ void LSTMSequenceOptimizedOp::validateBatchMajorArgShapes(const NodeOp& node) {
     OPENVINO_ASSERT(cy_shape[2] == hidden_size, "Node name: ", GetName());
 }
 
-void LSTMSequenceOptimizedOp::setupBatchMajorLayoutAdapters() {
+void LSTMSequenceOptimizedOp::setupBatchMajorLayoutAdapters(const CreationContext& context) {
     using InputAdapter = RNN::Details::TransposeInputTensorAdapter;
     using OutputAdapter = RNN::Details::TransposeOutputTensorAdapter;
 
@@ -121,12 +121,14 @@ void LSTMSequenceOptimizedOp::setupBatchMajorLayoutAdapters() {
     const std::vector<int64_t> state_shape_cudnn = {num_directions, batch_size, hidden_size};
     const bool transposeStateInputs = (batch_size > 1) && (num_directions > 1);
     if (transposeStateInputs) {
-        hx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        hx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_op,
                                                     state_shape_cudnn,
                                                     std::vector<int>{1, 0, 2});
-        cx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        cx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_op,
                                                     state_shape_cudnn,
@@ -180,7 +182,7 @@ void LSTMSequenceOptimizedOp::validateSequenceMajorArgShapes(const NodeOp& node)
     OPENVINO_ASSERT(cy_shape[2] == hidden_size, "Node name: ", GetName());
 }
 
-void LSTMSequenceOptimizedOp::setupSequenceMajorLayoutAdapters() {
+void LSTMSequenceOptimizedOp::setupSequenceMajorLayoutAdapters(const CreationContext& context) {
     using InputAdapter = RNN::Details::TransposeInputTensorAdapter;
     using OutputAdapter = RNN::Details::TransposeOutputTensorAdapter;
 
@@ -192,12 +194,14 @@ void LSTMSequenceOptimizedOp::setupSequenceMajorLayoutAdapters() {
     const std::vector<int64_t> state_shape_cudnn = {num_directions, batch_size, hidden_size};
     const bool transposeStateInputs = (batch_size > 1) && (num_directions > 1);
     if (transposeStateInputs) {
-        hx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        hx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_op,
                                                     state_shape_cudnn,
                                                     std::vector<int>{1, 0, 2});
-        cx_adapter = std::make_unique<InputAdapter>(params_.element_type_cuda_,
+        cx_adapter = std::make_unique<InputAdapter>(context.cuTensorHandle(),
+                                                    params_.element_type_cuda_,
                                                     params_.element_size_,
                                                     state_shape_op,
                                                     state_shape_cudnn,
