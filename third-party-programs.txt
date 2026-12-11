@@ -8768,7 +8768,7 @@ Code adapted from: https://github.com/NVIDIA-AI-IOT/CUDA-PointPillars,
 file src/pointpillar/lidar-postprocess.cu at revision
 ce7e2bd694c90207435c8751d61cdb38d48a9f4c. The adapted file carries its
 own MIT header (Copyright (c) 2023 NVIDIA CORPORATION & AFFILIATES),
-reproduced in the derived files under modules/3d/pointPillars/ov_plugins;
+reproduced in the derived files under modules/robotics/PointPillars/ov_plugins;
 the Apache License 2.0 below is the upstream repository's root license.
 
 The adapted rotated-IoU code ultimately descends from the rotated-NMS
