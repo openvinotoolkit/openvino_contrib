@@ -170,6 +170,7 @@ public:
 
 private:
     const Stream& stream_;
+    void updateDependencies(cudaGraphNode_t node);
     cudaGraph_t capturingGraph_;
     cudaStreamCaptureStatus captureStatus_;
     const cudaGraphNode_t* deps_;
@@ -182,7 +183,7 @@ KernelNode CaptureInfo::addKernelNode(void* kernel, dim3 gridDim, dim3 blockDim,
     CUDA::NodeParams params{kernel, gridDim, blockDim};
     params.add_args(std::forward<Args>(args)...);
     throwIfError(cudaGraphAddKernelNode(&newNode, capturingGraph_, deps_, depCount_, &params.get_knp()));
-    throwIfError(cudaStreamUpdateCaptureDependencies(stream_.get(), &newNode, 1, 1));
+    updateDependencies(newNode);
     return KernelNode{newNode, std::move(params)};
 }
 

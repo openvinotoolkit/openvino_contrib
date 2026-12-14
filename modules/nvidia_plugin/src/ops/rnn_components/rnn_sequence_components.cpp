@@ -6,6 +6,7 @@
 
 #include <cuda/constant_factory.hpp>
 #include <ops/converters.hpp>
+#include <kernels/permute_fallback.hpp>
 
 namespace ov::nvidia_gpu::RNN::Details {
 
@@ -64,6 +65,18 @@ void* TransposeTensorAdapterBase::dnnApiPtr(const std::vector<Workbuffers::mutab
 }
 
 void TransposeTensorAdapterBase::execute(const InferenceRequestContext& context, const void* src, void* dst) const {
+#if defined(CUTENSOR_VERSION) && CUTENSOR_VERSION >= 20000
+    OPENVINO_ASSERT(src_shape_.size() <= kernel::PermuteFallbackParams::kMaxRank);
+    kernel::PermuteFallbackParams params{};
+    params.rank = static_cast<int>(src_shape_.size());
+    params.num_elements = ov::shape_size(src_shape_);
+    for (size_t axis = 0; axis < src_shape_.size(); ++axis) {
+        params.out_extents[axis] = dst_shape_[axis];
+        params.out_strides[axis] = ov::row_major_stride(dst_shape_, axis);
+        params.in_strides_permuted[axis] = ov::row_major_stride(src_shape_, dst_mode_[axis]);
+    }
+    kernel::permute_fallback(context.getThreadContext().stream().get(), params, element_size_, src, dst);
+#else
     cutensorTensorDescriptor_t src_desc{}, dst_desc{};
     initCuTensorDescriptor(context.getThreadContext().cuTensorHandle(), src_shape_, src_desc);
     initCuTensorDescriptor(context.getThreadContext().cuTensorHandle(), dst_shape_, dst_desc);
@@ -77,8 +90,10 @@ void TransposeTensorAdapterBase::execute(const InferenceRequestContext& context,
                                        dst_mode_.data(),
                                        element_type_,
                                        context.getThreadContext().stream().get()));
+#endif
 }
 
+#if !defined(CUTENSOR_VERSION) || CUTENSOR_VERSION < 20000
 void TransposeTensorAdapterBase::initCuTensorDescriptor(const CUDA::CuTensorHandle& handle,
                                                         const std::vector<int64_t>& shape,
                                                         cutensorTensorDescriptor_t& desc) const {
@@ -88,6 +103,7 @@ void TransposeTensorAdapterBase::initCuTensorDescriptor(const CUDA::CuTensorHand
     throwIfError(::cutensorInitTensorDescriptor(
         &handle.get(), &desc, shape.size(), shape.data(), strides.data(), element_type_, CUTENSOR_OP_IDENTITY));
 }
+#endif
 
 void TransposeInputTensorAdapter::execute(const InferenceRequestContext& context,
                                           CUDA::DevicePointer<const void*> input,

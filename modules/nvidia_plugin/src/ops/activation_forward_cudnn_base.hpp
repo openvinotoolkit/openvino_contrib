@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <cudnn_ops_infer.h>
+#include <cudnn.h>
 
 #include <cuda/dnn.hpp>
 #include <cuda_operation_base.hpp>

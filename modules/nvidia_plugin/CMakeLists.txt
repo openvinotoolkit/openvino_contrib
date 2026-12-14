@@ -65,8 +65,10 @@ find_library(CUTENSOR_PATH
     ${HAS_REQUIRED}
     HINTS "$ENV{CUTENSOR_PATH}" "${CUDA_TOOLKIT_ROOT_DIR}" "${CUDA_PATH}" "$ENV{CUDA_PATH}"
     PATH_SUFFIXES nvidia/current lib64 lib/x64 lib ${CUTENSOR_LIB_DIRS})
-get_filename_component(CUTENSOR_INCLUDE_DIR "${CUTENSOR_PATH}" DIRECTORY)
-get_filename_component(CUTENSOR_INCLUDE_DIR "${CUTENSOR_INCLUDE_DIR}/../../include" REALPATH)
+get_filename_component(CUTENSOR_LIBRARY_DIR "${CUTENSOR_PATH}" DIRECTORY)
+find_path(CUTENSOR_INCLUDE_DIR cutensor.h
+    HINTS "${CUTENSOR_LIBRARY_DIR}/../include" "${CUTENSOR_LIBRARY_DIR}/../../include"
+    REQUIRED)
 
 if(WIN32)
     string(REPLACE "-Zi" "-Z7" CMAKE_CUDA_FLAGS_DEBUG "${CMAKE_CUDA_FLAGS_DEBUG}")

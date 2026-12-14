@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <cudnn_ops_infer.h>
+#include <cudnn.h>
 #include <fmt/format.h>
 
 #include <cuda/float16.hpp>

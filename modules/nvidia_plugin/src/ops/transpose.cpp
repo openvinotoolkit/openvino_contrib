@@ -91,8 +91,13 @@ void TransposeOp::Execute(const InferenceRequestContext& context,
     OPENVINO_ASSERT(inputTensors.size() == 1 || inputTensors.size() == 2, "Node name: ", GetName());
     OPENVINO_ASSERT(outputTensors.size() == 1, "Node name: ", GetName());
 
-    cutensorTensorDescriptor_t inputDesc{}, outputDesc{};
     const std::vector<int> outputMode = permutation(context, inputTensors);
+#if defined(CUTENSOR_VERSION) && CUTENSOR_VERSION >= 20000
+    // cuTENSOR 2 removed the descriptor/permutation API used below. The
+    // existing device kernel also avoids creating plans during graph capture.
+    runPermuteFallback(context, inputTensors[0].get(), outputTensors[0].get(), outputMode);
+#else
+    cutensorTensorDescriptor_t inputDesc{}, outputDesc{};
     auto& threadContext = context.getThreadContext();
 
     // cuTENSOR does not check the result of its internal kernel launches: on a
@@ -131,10 +136,13 @@ void TransposeOp::Execute(const InferenceRequestContext& context,
                                      outputMode.data(),
                                      inputElementsType_,
                                      context.getThreadContext().stream().get()));
-
+#endif
 }
 
 bool TransposeOp::isCuTensorPermutationFunctional() {
+#if defined(CUTENSOR_VERSION) && CUTENSOR_VERSION >= 20000
+    return false;
+#else
     static std::once_flag probe_once;
     static bool functional = false;
     std::call_once(probe_once, [] {
@@ -210,6 +218,7 @@ bool TransposeOp::isCuTensorPermutationFunctional() {
         }();
     });
     return functional;
+#endif
 }
 
 void TransposeOp::runPermuteFallback(const InferenceRequestContext& context,
@@ -226,8 +235,8 @@ void TransposeOp::runPermuteFallback(const InferenceRequestContext& context,
     static std::once_flag warn_once;
     std::call_once(warn_once, [] {
         fprintf(stderr,
-                "[NVIDIA plugin] cuTENSOR permutation kernels are unavailable on this GPU; "
-                "using the built-in fallback permutation kernel for Transpose.\n");
+                "[NVIDIA plugin] cuTENSOR permutation API path is unavailable; "
+                "using the built-in CUDA permutation kernel for Transpose.\n");
     });
     kernel::PermuteFallbackParams params{};
     params.rank = static_cast<int>(dimsNumber_);
