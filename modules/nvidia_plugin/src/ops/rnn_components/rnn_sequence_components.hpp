@@ -42,9 +42,11 @@ protected:
     WorkbufferDesc workbuffer_;
 
 private:
+#if !defined(CUTENSOR_VERSION) || CUTENSOR_VERSION < 20000
     void initCuTensorDescriptor(const CUDA::CuTensorHandle& handle,
                                 const std::vector<int64_t>& shape,
                                 cutensorTensorDescriptor_t& desc) const;
+#endif
 
     cudaDataType_t element_type_;
     size_t element_size_;
