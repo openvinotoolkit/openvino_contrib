@@ -14,7 +14,7 @@ RUN sed -i -e 's/mirror.centos.org/vault.centos.org/g' -e 's/^#.*baseurl=http/ba
     && curl -s -L https://github.com/ccache/ccache/releases/download/v4.10.2/ccache-4.10.2-linux-x86_64.tar.xz | tar -Jx -C /usr/local/bin --strip-components 1
 ENV PATH=/opt/rh/devtoolset-10/root/usr/bin:/opt/rh/devtoolset-11/root/usr/bin:$PATH
 
-FROM --platform=linux/arm64 rockylinux:9 AS base-arm64
+FROM --platform=linux/arm64 rockylinux:10 AS base-arm64
 # install epel-release for ccache
 RUN yum install -y yum-utils epel-release \
     && yum install -y clang ccache \
